@@ -1,0 +1,49 @@
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: '0 */6 * * *'  # every 6 hours; adjust as desired
+  repository_dispatch:
+    types: [sync-api-file]  # optional hook if you want juwd/mpad to trigger this
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Fetch source api.ts from juwd/mpad
+        run: |
+          # Adjust branch if your source file is on a different branch
+          SRC_URL="https://raw.githubusercontent.com/Juwd/mpad/main/data/api.ts"
+          curl -fSL "$SRC_URL" -o /tmp/api.ts
+
+      - name: Compare and update if changed
+        run: |
+          TARGET_PATH="data/api.ts"
+          mkdir -p "$(dirname "$TARGET_PATH")"
+          if [ ! -f "$TARGET_PATH" ]; then
+            echo "Target file doesn't exist, copying."
+            cp /tmp/api.ts "$TARGET_PATH"
+            git add "$TARGET_PATH"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(sync): add api.ts from Juwd/mpad"
+            git push
+            exit 0
+          fi
+
+          if cmp -s /tmp/api.ts "$TARGET_PATH"; then
+            echo "No changes detected; nothing to commit."
+            exit 0
+          else
+            echo "Changes detected; updating $TARGET_PATH."
+            cp /tmp/api.ts "$TARGET_PATH"
+            git add "$TARGET_PATH"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(sync): update data/api.ts from Juwd/mpad"
+            git push
+          fi
